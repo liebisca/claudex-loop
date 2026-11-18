@@ -47,6 +47,10 @@ Reviewers load the user's normal CLI configuration, so they can verify plans and
 
 The default timeout is 1800 seconds (30 minutes), measured as a total wall-clock deadline; activity does not reset it. Use a host tool's nonblocking/background support and poll the same running process without a shorter outer deadline. The runner prints elapsed time, event/tool-call counts, time since the last event, and stderr size on the first event and every minute. `progress.json` retains those diagnostics on completion or timeout. Silence is not proof of a hung process: model thinking or report generation may produce no events. Set `--timeout SECONDS` only for a justified different deadline; a request for a quick review means focused scope. Timeout kills the process tree and records failure separately from interruption, with the observed activity. Inspect the captured event stream and stderr before retrying; do not start a duplicate reviewer. Never discard stderr, append arbitrary extra CLI flags or construct a shell command string around the runner. Do not allowlist the runner with a prefix permission rule such as `Bash(python .../runner.py*)`: a prefix rule also approves anything chained after it (`&&`, `;`, `|`, `$(...)`). Approve each call, or use a hook that rejects chained commands.
 
+## Inspection snapshot
+
+The runner fingerprints the working tree and the staged diff for each inspection. If a path has staged changes and a different working copy, stage the intended version or unstage that path before starting. Changes to the staged diff or working tree during inspection invalidate the result.
+
 ## Structured review
 
 `verdict`: APPROVED / REVISE / BLOCKED; `summary`; `findings`: id, severity (high/medium/low), path, evidence, fix; `coverage`: files/requirements actually inspected; `limitations`: missing evidence or unreviewed areas.

@@ -22,7 +22,7 @@ GOOD = {"verdict": "APPROVED", "summary": "The supplied acceptance criteria are 
         "findings": [], "coverage": ["docs/custom plan.md"], "limitations": []}
 
 FAKE_CLI = r'''
-import json, os, pathlib, sys, time
+import json, os, pathlib, subprocess, sys, time
 if '--version' in sys.argv:
     print('fake-cli 1.0')
     sys.exit(0)
@@ -46,6 +46,8 @@ if case == 'mutate_plan':
     pathlib.Path(os.environ['FAKE_PLAN']).write_text('Changed after launch')
 if case == 'mutate_code':
     pathlib.Path('new.py').write_text('changed during inspection')
+if case == 'stage_during_inspection':
+    subprocess.run(['git', 'add', '--', 'existing.py'], check=True)
 if case == 'build':
     pathlib.Path('built.py').write_text('print(42)\n')
 session = '12345678-1234-4567-8123-123456789abc'
@@ -463,6 +465,37 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(next(f for f in snap["files"] if f["path"] == "delete.py")["kind"], "deleted")
         self.assertEqual(next(f for f in snap["files"] if f["path"] == "existing.py")["sha256"],
                          runner.digest((self.repo / "existing.py").read_bytes()))
+
+    def test_inspection_rejects_staged_content_hidden_by_working_tree(self):
+        file = self.repo / "existing.py"
+        file.write_text("staged version\n")
+        self.git("add", "--", "existing.py")
+        file.write_text("original\n")
+        code, record, _, error = self.invoke(mode="inspect", extra=("--base", self.base))
+        self.assertEqual(code, 1)
+        self.assertIsNone(record)
+        self.assertIn("Staged content differs", error)
+        self.assertIn("existing.py", error)
+        file.write_text("intended version\n")
+        self.git("add", "--", "existing.py")
+        code, record, _, _ = self.invoke(mode="inspect", extra=("--base", self.base))
+        self.assertEqual(code, 0, record)
+        self.assertIn("staged_diff_sha256", record["snapshot"])
+
+    def test_inspection_rejects_restored_staged_deletion_even_if_ignored(self):
+        (self.repo / ".git" / "info" / "exclude").write_text("delete.py\n")
+        self.git("rm", "-q", "--cached", "--", "delete.py")
+        code, record, _, error = self.invoke(mode="inspect", extra=("--base", self.base))
+        self.assertEqual(code, 1)
+        self.assertIsNone(record)
+        self.assertIn("delete.py", error)
+
+    def test_inspection_fails_if_index_changes_without_working_tree_changes(self):
+        (self.repo / "existing.py").write_text("reviewed version\n")
+        code, record, _, _ = self.invoke(
+            mode="inspect", case="stage_during_inspection", extra=("--base", self.base))
+        self.assertEqual(code, 1, record)
+        self.assertIn("Code changed", record["error"])
 
     def test_inspection_requires_other_provider_and_fresh_session(self):
         code, _, _, error = self.invoke(mode="inspect", extra=("--base", self.base, "--provider", "claude"))

@@ -126,6 +126,33 @@ def snapshot(repo: Path, base: str) -> dict:
     return value
 
 
+def inspection_snapshot(repo: Path, base: str) -> dict:
+    """Bind inspection to the working tree and the staged commit candidate."""
+    status = git(repo, "--no-optional-locks", "status", "--porcelain=v1", "-z",
+                 "--no-renames", "--untracked-files=no")
+    divergent = []
+    for entry in status.split(b"\0"):
+        if not entry:
+            continue
+        staged, unstaged = entry[:2].decode("ascii")
+        path = os.fsdecode(entry[3:])
+        # A staged deletion can reappear in the working tree as an ignored file.
+        restored = staged == "D" and os.path.lexists(repo / path)
+        if staged != " " and (unstaged != " " or restored):
+            divergent.append(path)
+    if divergent:
+        raise RunError("Staged content differs from the working tree for: "
+                       + ", ".join(sorted(divergent))
+                       + ". Stage the intended version or unstage those paths before inspection.")
+
+    value = snapshot(repo, base)
+    staged_diff = git(repo, "diff", "--cached", "--no-ext-diff", "--no-textconv",
+                      "--no-renames", "--binary", value["base"], "--")
+    value["staged_diff_sha256"] = digest(staged_diff)
+    value["sha256"] = digest((value["sha256"] + value["staged_diff_sha256"]).encode("ascii"))
+    return value
+
+
 def validate_review(value) -> dict:
     if not isinstance(value, dict) or set(value) != set(REVIEW_SCHEMA["required"]):
         raise RunError("Review must contain exactly verdict, summary, findings, coverage and limitations.")
@@ -462,7 +489,7 @@ def run(args) -> int:
         args.effort = default_effort
     previous = (previous_record(Path(args.resume), repo, plan, provider, args.mode,
                                 args.model, args.effort) if args.resume else None)
-    before = snapshot(repo, args.base) if args.mode == "inspect" else None
+    before = inspection_snapshot(repo, args.base) if args.mode == "inspect" else None
     if args.mode == "build":
         if not previous and git(repo, "status", "--porcelain", "--untracked-files=all").strip():
             raise RunError("Build requires a clean checkout. Use an isolated worktree; preserve existing work.")
@@ -550,7 +577,7 @@ def run(args) -> int:
                                    previous["session_id"] if previous else None))
         if digest(plan.read_bytes()) != record["plan_sha256"]:
             raise RunError("Plan changed during the run; result cannot approve the current plan.")
-        if before and snapshot(repo, args.base)["sha256"] != before["sha256"]:
+        if before and inspection_snapshot(repo, args.base)["sha256"] != before["sha256"]:
             raise RunError("Code changed during inspection; inspect the final code again.")
         if args.mode == "build":
             if git(repo, "rev-parse", "HEAD").decode().strip() != args.base:
