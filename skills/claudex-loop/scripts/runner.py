@@ -27,6 +27,7 @@ REVIEW_TOOLS = "Read,Glob,Grep,Skill,ToolSearch,WebSearch,WebFetch"
 # mcp_servers entry breaks startup, so servers are disabled only when Codex lists them.
 CODEX_REVIEW_DISABLED_PLUGINS = ("unified-computer-use@openai-bundled",)
 CODEX_REVIEW_DISABLED_SERVERS = ("node_repl",)
+REVIEW_SEVERITIES = ("high", "medium", "low")
 REVIEW_SCHEMA = {
     "type": "object", "additionalProperties": False,
     "properties": {
@@ -34,8 +35,10 @@ REVIEW_SCHEMA = {
         "summary": {"type": "string"},
         "findings": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
-            "properties": {key: {"type": "string"} for key in
-                           ("id", "severity", "path", "evidence", "fix")},
+            "properties": {
+                **{key: {"type": "string"} for key in ("id", "path", "evidence", "fix")},
+                "severity": {"type": "string", "enum": list(REVIEW_SEVERITIES)},
+            },
             "required": ["id", "severity", "path", "evidence", "fix"],
         }},
         "coverage": {"type": "array", "items": {"type": "string"}},
@@ -143,7 +146,7 @@ def validate_review(value) -> dict:
             raise RunError("Invalid finding fields.")
         if any(not isinstance(v, str) or not v.strip() for v in finding.values()):
             raise RunError("Every finding needs an id, severity, path, evidence and fix.")
-        if finding["id"] in ids or finding["severity"] not in ("high", "medium", "low"):
+        if finding["id"] in ids or finding["severity"] not in REVIEW_SEVERITIES:
             raise RunError("Finding IDs must be unique; severity must be high, medium or low.")
         ids.add(finding["id"])
     material = any(f["severity"] in ("high", "medium") for f in value["findings"])

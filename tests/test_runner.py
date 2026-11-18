@@ -620,6 +620,16 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("repository root", error)
 
+    def test_review_schema_matches_validated_finding_severities(self):
+        finding_schema = runner.REVIEW_SCHEMA["properties"]["findings"]["items"]["properties"]
+        self.assertEqual(finding_schema["severity"]["enum"], ["high", "medium", "low"])
+        finding = {"id": "F1", "path": "a.py", "evidence": "e", "fix": "f"}
+        review = {**GOOD, "verdict": "REVISE"}
+        for severity in finding_schema["severity"]["enum"]:
+            runner.validate_review({**review, "findings": [{**finding, "severity": severity}]})
+        with self.assertRaisesRegex(runner.RunError, "severity"):
+            runner.validate_review({**review, "findings": [{**finding, "severity": "info"}]})
+
     def test_codex_records_effective_settings_from_its_rollout(self):
         # Issue #38: the effective model/effort/sandbox live in Codex's session rollout.
         home = self.root / "codex-home"
