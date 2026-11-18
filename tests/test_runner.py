@@ -168,16 +168,16 @@ class RunnerTests(unittest.TestCase):
 
     def test_role_defaults_reach_cli_and_result(self):
         cases = (
-            ("claude", "review", (), "gpt-6.1-sol", "high"),
+            ("claude", "review", (), "gpt-6.2-sol", "high"),
             ("codex", "review", (), "claude-opus-5-5", "high"),
-            ("claude", "inspect", (), "gpt-6.1-sol", "high"),
+            ("claude", "inspect", (), "gpt-6.2-sol", "high"),
             ("codex", "inspect", (), "claude-opus-5-5", "high"),
-            ("codex", "inspect", ("--builder", "claude"), "gpt-6.1-sol", "high"),
+            ("codex", "inspect", ("--builder", "claude"), "gpt-6.2-sol", "high"),
             ("claude", "inspect", ("--builder", "codex"), "claude-opus-5-5", "high"),
             ("claude", "build", (), "claude-sonnet-5-5", "high"),
-            ("codex", "build", (), "gpt-6.1-sol", "high"),
+            ("codex", "build", (), "gpt-6.2-sol", "high"),
             ("codex", "build", ("--builder", "claude"), "claude-sonnet-5-5", "high"),
-            ("claude", "build", ("--builder", "codex"), "gpt-6.1-sol", "high"),
+            ("claude", "build", ("--builder", "codex"), "gpt-6.2-sol", "high"),
         )
         for host, mode, extra, model, effort in cases:
             with self.subTest(host=host, mode=mode, extra=extra):
@@ -193,7 +193,7 @@ class RunnerTests(unittest.TestCase):
                 self.assertIn(effort if record["provider"] == "claude" else f'model_reasoning_effort="{effort}"', argv)
 
     def test_model_and_effort_overrides_are_independent(self):
-        for host, default_model in (("claude", "gpt-6.1-sol"), ("codex", "claude-opus-5-5")):
+        for host, default_model in (("claude", "gpt-6.2-sol"), ("codex", "claude-opus-5-5")):
             for extra, model, effort in (
                 (("--model", "chosen-model"), "chosen-model", "high"),
                 (("--effort", "medium"), default_model, "medium"),
@@ -208,12 +208,25 @@ class RunnerTests(unittest.TestCase):
                     self.assertIn(effort if record["provider"] == "claude" else f'model_reasoning_effort="{effort}"', argv)
 
     def test_resume_accepts_explicit_settings_matching_defaults(self):
-        for host, model in (("claude", "gpt-6.1-sol"), ("codex", "claude-opus-5-5")):
+        for host, model in (("claude", "gpt-6.2-sol"), ("codex", "claude-opus-5-5")):
             with self.subTest(host=host):
                 _, _, previous, _ = self.invoke(host)
                 code, record, _, _ = self.invoke(host, extra=("--resume", str(previous), "--model", model, "--effort", "high"))
                 self.assertEqual(code, 0, record)
                 self.assertEqual(record["session_id"], SESSION)
+
+    def test_resume_previous_sol_default_requires_explicit_override(self):
+        legacy = ("--model", "gpt-6.1-sol", "--effort", "high")
+        code, _, previous, _ = self.invoke(extra=legacy)
+        self.assertEqual(code, 0)
+        resume = ("--resume", str(previous))
+        code, record, _, error = self.invoke(extra=resume)
+        self.assertEqual(code, 1)
+        self.assertIsNone(record)
+        self.assertIn("requested_model", error)
+        code, record, _, _ = self.invoke(extra=resume + legacy)
+        self.assertEqual(code, 0, record)
+        self.assertEqual(record["session_id"], SESSION)
 
     def test_claude_review_loads_user_config_without_write_tools(self):
         args = runner.command("claude", "review", self.root)
