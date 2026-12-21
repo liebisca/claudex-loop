@@ -18,7 +18,7 @@ import uuid
 
 PROVIDERS = ("claude", "codex")
 MODEL_DEFAULTS = {
-    "claude": {"build": ("claude-sonnet-5-5", "high"), "review": ("claude-opus-5-5", "high")},
+    "claude": {"build": ("claude-sonnet-5-6", "high"), "review": ("claude-opus-5-6", "high")},
     "codex": {"build": ("gpt-6.2-sol", "high"), "review": ("gpt-6.2-sol", "high")},
 }
 REVIEW_TOOLS = "Read,Glob,Grep,Skill,ToolSearch,WebSearch,WebFetch"
